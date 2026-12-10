@@ -256,7 +256,7 @@ export function QuestionInput({
           inputId={inputId}
           value={strVal}
           onChange={v => onChange(question.id, v)}
-          maxDate={maxDate}
+          maxDate={question.id === 'dob' ? latestBirthDate() : maxDate}
           lang={lang}
         />
       )
@@ -289,6 +289,19 @@ export function QuestionInput({
 }
 
 /**
+ * The latest date of birth a client can have: fourteen years ago today.
+ *
+ * Nobody bringing an employment case was born this year. A date of birth
+ * later than this is the phone's picker filling in today, as it did for Juana
+ * Hernandez Contreras, and is treated as not answered rather than kept.
+ */
+export function latestBirthDate(today = new Date()): string {
+  const d = new Date(today)
+  d.setFullYear(d.getFullYear() - 14)
+  return d.toLocaleDateString('en-CA')
+}
+
+/**
  * A date as three lists — month, day, year — instead of the phone's own picker.
  *
  * The picker opens on today. Reaching a birth year means scrolling back
@@ -313,15 +326,21 @@ function DateParts({
   maxDate?: string
   lang?: string
 }) {
-  const [y0, m0, d0] = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split('-') : ['', '', '']
+  // A saved date past the latest allowed is not an answer: shown empty, and
+  // cleared, so the page's autosave stops writing it back.
+  const usable = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !(maxDate && v > maxDate)
+  const [y0, m0, d0] = usable(value) ? value.split('-') : ['', '', '']
   const [parts, setParts] = useState({ y: y0, m: m0, d: d0 })
   // A value that changes from outside (a saved answer loading) wins.
   useEffect(() => {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    if (usable(value)) {
       const [y, m, d] = value.split('-')
       setParts({ y, m, d })
+    } else if (value) {
+      setParts({ y: '', m: '', d: '' })
+      onChange('')
     }
-  }, [value])
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const locale = lang || 'en'
   const field = (name: 'month' | 'day' | 'year', fallback: string) => {
