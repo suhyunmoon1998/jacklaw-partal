@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useState } from 'react'
+import { latestBirthDate } from '@/lib/birthDate'
 import { AnswerValue, Question } from '@/types'
 import { applyExclusivity } from '@/lib/repeatSections'
 import { NumberRange, parseNumberRange, withPart } from '@/lib/numberRange'
@@ -286,19 +287,6 @@ export function QuestionInput({
         />
       )
   }
-}
-
-/**
- * The latest date of birth a client can have: fourteen years ago today.
- *
- * Nobody bringing an employment case was born this year. A date of birth
- * later than this is the phone's picker filling in today, as it did for Juana
- * Hernandez Contreras, and is treated as not answered rather than kept.
- */
-export function latestBirthDate(today = new Date()): string {
-  const d = new Date(today)
-  d.setFullYear(d.getFullYear() - 14)
-  return d.toLocaleDateString('en-CA')
 }
 
 /**

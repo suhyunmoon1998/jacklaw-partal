@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse, after } from 'next/server'
+import { withoutImpossibleBirthDate } from '@/lib/birthDate'
 import { getSupabase } from '@/lib/supabase'
 import { sendIntakeNotificationEmails } from '@/lib/sendIntakeEmail'
 import { origin } from '@/lib/assignmentInvite'
@@ -94,7 +95,8 @@ export async function POST(req: NextRequest) {
   if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
     return NextResponse.json({ error: 'That is more than a questionnaire can hold.' }, { status: 413 })
   }
-  const { clientId, answers, completedSections, submitted, module } = await req.json()
+  const { clientId, answers: sent, completedSections, submitted, module } = await req.json()
+  const answers = sent && typeof sent === 'object' ? withoutImpossibleBirthDate(sent) : sent
   if (!clientId) return NextResponse.json({ error: 'Missing clientId' }, { status: 400 })
 
   const denied = await denyClient(req, clientId)
