@@ -129,6 +129,8 @@ export async function tellOfficeOfReply(input: {
   files?: TextedFile[]
   /** The portal's own address, for the link. */
   origin: string
+  /** A client on file at the number: the button then opens their texts, to answer. */
+  clientId?: string
 }): Promise<void> {
   // Ten digits read as a US number. Anything else is written as Twilio gave it,
   // because formatPhone keeps the first ten digits and an overseas number would
@@ -155,7 +157,9 @@ export async function tellOfficeOfReply(input: {
       ? `<p style="${PARAGRAPH}">This may be a request to stop texts and calls. The portal did <strong>not</strong> change anything, because the words could also be about their job. If it is a request to stop, press <strong>Stop texts &amp; calls</strong> on the client's row. It applies to every case on the number.</p>`
       : '',
     `<p style="${PARAGRAPH}">The portal has not answered this text. Somebody at the office needs to.</p>`,
-    `<a href="${escapeHtml(`${input.origin.replace(/\/$/, '')}/admin`)}" style="display:inline-block;background:#E07820;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:10px 22px;border-radius:99px;">Open the admin panel</a>`,
+    input.clientId
+      ? `<a href="${escapeHtml(`${input.origin.replace(/\/$/, '')}/admin?texts=${encodeURIComponent(input.clientId)}`)}" style="display:inline-block;background:#E07820;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:10px 22px;border-radius:99px;">Answer in the portal</a>`
+      : `<a href="${escapeHtml(`${input.origin.replace(/\/$/, '')}/admin`)}" style="display:inline-block;background:#E07820;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:10px 22px;border-radius:99px;">Open the admin panel</a>`,
   ]
 
   const sent = await emailOffice({

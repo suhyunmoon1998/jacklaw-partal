@@ -68,6 +68,7 @@ import { ModuleId } from '@/lib/modules'
 import { ModuleProgress, ModuleSend } from '@/lib/moduleSteps'
 import PasteQuestionsDialog from '@/components/admin/PasteQuestionsDialog'
 import SendAssignmentDialog from '@/components/admin/SendAssignmentDialog'
+import TextThreadDialog from '@/components/admin/TextThreadDialog'
 import { LANGUAGES, LANG_ENGLISH_NAME, Lang, toLang } from '@/lib/langs'
 import { answersLanguage } from '@/lib/machineTranslate'
 import { englishFromServer } from '@/lib/translateInBrowser'
@@ -1132,6 +1133,8 @@ export default function AdminPage() {
    * Unassigned, which is a real place here rather than a mistake.
    */
   const [addingClient, setAddingClient] = useState<{ folderId: string | null } | null>(null)
+  /** Whose texts are open; the id alone when it came from the office email, before the list has loaded. */
+  const [textingClient, setTextingClient] = useState<{ id: string; name: string } | null>(null)
   const [allClients, setAllClients] = useState<AdminClient[]>([])
   /**
    * Work starts from a case now, not from a list of people.
@@ -1234,6 +1237,9 @@ export default function AdminPage() {
       setAuthenticated(ok)
       // The booking emails link to ?tab=consultations.
       if (new URLSearchParams(window.location.search).get('tab') === 'consultations') setActiveTab('consultations')
+      // The email about a client's text links to ?texts=<client id>.
+      const textsFor = new URLSearchParams(window.location.search).get('texts')
+      if (ok && textsFor) setTextingClient({ id: textsFor, name: '' })
       if (ok) {
         setUnreadCount(getUnreadNotificationCount())
         fetchClients()
@@ -1529,6 +1535,8 @@ export default function AdminPage() {
           const next = safeAdminReturn(new URLSearchParams(window.location.search).get('next'))
           if (next) { window.location.assign(next); return }
           setSessionEnded(false); setAuthenticated(true); fetchClients()
+          const textsFor = new URLSearchParams(window.location.search).get('texts')
+          if (textsFor) setTextingClient({ id: textsFor, name: '' })
         }}
       />
     )
@@ -1716,6 +1724,7 @@ export default function AdminPage() {
               onRetagClient={handleRetagClient}
               onSetLang={handleSetLang}
               onStopTexting={handleStopTexting}
+              onText={c => setTextingClient({ id: c.id, name: c.name })}
             />
           </>
         )}
@@ -2000,6 +2009,19 @@ export default function AdminPage() {
       )}
 
       {/* Add client modal */}
+      {textingClient && (
+        <TextThreadDialog
+          clientId={textingClient.id}
+          clientName={textingClient.name || allClients.find(c => c.id === textingClient.id)?.name || 'this client'}
+          onClose={() => {
+            setTextingClient(null)
+            // Closed after arriving from the email: the address should not reopen it on reload.
+            const url = new URL(window.location.href)
+            if (url.searchParams.has('texts')) { url.searchParams.delete('texts'); window.history.replaceState(null, '', url) }
+          }}
+        />
+      )}
+
       {addingClient && (
         <AddClientModal
           caseFolderId={addingClient.folderId}

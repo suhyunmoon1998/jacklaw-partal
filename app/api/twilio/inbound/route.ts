@@ -106,10 +106,13 @@ export async function POST(req: NextRequest) {
     // Everything else is a client talking to their lawyer: "I already sent it",
     // "who is this", a question about the fee, a photo of a pay stub. It is not
     // for this endpoint to answer, so all of it goes to the office to read.
+    const onFile = await whoIsAt(digits)
     await tellOfficeOfReply({
       from: digits.length === 10 ? digits : from,
       body,
-      clients: await whoIsAt(digits),
+      clients: onFile && onFile.map(c => c.name),
+      // Any row at the number opens the same conversation: it is read by number.
+      clientId: onFile?.find(c => c.id)?.id,
       maybeStop,
       files: textedFiles(form),
       origin: `https://${req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? ''}`,
@@ -158,11 +161,13 @@ export async function POST(req: NextRequest) {
 }
 
 /** Whoever is on file at this number. Null when the lookup failed, which is not the same as nobody. */
-async function whoIsAt(digits: string): Promise<string[] | null> {
+async function whoIsAt(digits: string): Promise<{ id: string; name: string }[] | null> {
   if (digits.length < 10) return []
-  const { data, error } = await getSupabase().from('clients').select('name').in('phone', phoneVariants(digits))
+  const { data, error } = await getSupabase().from('clients').select('id, name').in('phone', phoneVariants(digits))
   if (error) return null
-  return (data ?? []).map(r => String(r.name ?? '')).filter(Boolean)
+  return (data ?? [])
+    .map(r => ({ id: String(r.id ?? ''), name: String(r.name ?? '') }))
+    .filter(r => r.name)
 }
 
 /** Twilio numbers an MMS's files from zero, as MediaUrl0 and MediaContentType0. */

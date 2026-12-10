@@ -120,6 +120,56 @@ export function placeCall(to: string, twiml: string): Promise<SendResult> {
   })
 }
 
+/** One message as Twilio's Messages resource lists it, the fields the office reads. */
+export interface TwilioMessage {
+  sid: string
+  from: string
+  to: string
+  body: string
+  status: string
+  direction: string
+  date_sent: string | null
+  date_created: string | null
+  num_media: string
+  error_code: number | null
+}
+
+export type ListResult = { ok: true; messages: TwilioMessage[] } | { ok: false; error: string; unconfigured?: true }
+
+/**
+ * The newest texts between the firm's number and one other number, both ways.
+ *
+ * Twilio keeps every text already, so the conversation is read from there
+ * rather than copied into a table of our own that could drift from it. Two
+ * listings — to the number and from it — because the filter takes one side.
+ */
+export async function listMessagesWith(to: string, pageSize = 50): Promise<ListResult> {
+  if (!isConfigured()) return { ok: false, error: 'Twilio is not configured', unconfigured: true }
+  const number = toE164(to)
+  if (!number) return { ok: false, error: `Unusable phone number: ${to}` }
+  const sid = process.env.TWILIO_ACCOUNT_SID as string
+  const firm = process.env.TWILIO_FROM_NUMBER as string
+  const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')
+
+  const page = async (filter: Record<string, string>): Promise<TwilioMessage[]> => {
+    const query = new URLSearchParams({ ...filter, PageSize: String(pageSize) })
+    const res = await fetch(`${API}/Accounts/${sid}/Messages.json?${query}`, {
+      headers: { Authorization: `Basic ${auth}` },
+      cache: 'no-store',
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body?.message ? String(body.message) : `Twilio ${res.status}`)
+    return Array.isArray(body.messages) ? body.messages : []
+  }
+
+  try {
+    const [sent, received] = await Promise.all([page({ To: number, From: firm }), page({ From: number, To: firm })])
+    return { ok: true, messages: [...sent, ...received] }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Twilio request failed' }
+  }
+}
+
 /** XML text nodes cannot carry these raw, and a client's name may contain them. */
 export function xmlEscape(s: string): string {
   return String(s)

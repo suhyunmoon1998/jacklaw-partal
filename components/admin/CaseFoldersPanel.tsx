@@ -75,6 +75,8 @@ export interface ClientActions<C extends PanelClient = PanelClient> {
   onSetLang: (clientId: string, lang: string) => void
   /** Stops texts and calls to this client's number, on every case it is on. */
   onStopTexting?: (clientId: string) => void
+  /** Opens the texts with this client, and a box to answer them. */
+  onText?: (client: C) => void
 }
 
 const KEY = {}
@@ -690,6 +692,15 @@ function FolderDetail<C extends PanelClient>({
                   >
                     Analyze
                   </button>
+                  {actions.onText && (
+                    <button
+                      onClick={() => actions.onText?.(c)}
+                      title="Read and answer this client's texts"
+                      className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-green-50 text-green-700 hover:bg-green-600 hover:text-white transition-colors"
+                    >
+                      Texts
+                    </button>
+                  )}
                   <button
                     onClick={() => actions.onShare(c)}
                     className="text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition-colors"
