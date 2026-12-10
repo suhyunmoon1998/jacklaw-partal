@@ -429,6 +429,7 @@ export default function AssignmentQuestionnairePage(
                         notSureLabel={t('q_not_sure')}
                         selectPlaceholder={t('q_select')}
                         optionLabels={q.optionLabels}
+                        lang={lang}
                       />
                     )}
                   </div>

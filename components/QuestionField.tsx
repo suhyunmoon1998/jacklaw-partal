@@ -8,6 +8,7 @@
  * component. Nothing here knows which of the two it is being used for.
  */
 
+import { useEffect, useState } from 'react'
 import { AnswerValue, Question } from '@/types'
 import { applyExclusivity } from '@/lib/repeatSections'
 import { NumberRange, parseNumberRange, withPart } from '@/lib/numberRange'
@@ -26,6 +27,7 @@ export function QuestionInput({
   highLabel = 'Highest',
   optionLabels,
   maxDate,
+  lang,
 }: {
   question: Question
   inputId: string
@@ -52,6 +54,8 @@ export function QuestionInput({
    * date) and passes nothing.
    */
   maxDate?: string
+  /** The client's language, for the month names in a date. */
+  lang?: string
 }) {
   const strVal = typeof value === 'string' ? value : ''
   const arrVal = Array.isArray(value) ? value : []
@@ -248,13 +252,12 @@ export function QuestionInput({
 
     case 'date':
       return (
-        <input
-          id={inputId}
-          type="date"
+        <DateParts
+          inputId={inputId}
           value={strVal}
-          onChange={e => onChange(question.id, e.target.value)}
-          className="input-field"
-          max={maxDate}
+          onChange={v => onChange(question.id, v)}
+          maxDate={maxDate}
+          lang={lang}
         />
       )
 
@@ -283,4 +286,91 @@ export function QuestionInput({
         />
       )
   }
+}
+
+/**
+ * A date as three lists — month, day, year — instead of the phone's own picker.
+ *
+ * The picker opens on today. Reaching a birth year means scrolling back
+ * decades, which plenty of clients cannot work out, and on an iPhone opening
+ * it and closing it again fills in today's date. Juana Hernandez Contreras
+ * could not enter her date of birth and found another date chosen for her
+ * (2026-12-09). Three lists work the same on every phone.
+ *
+ * Stored as YYYY-MM-DD, as before, and only once all three are chosen; until
+ * then the answer is empty, so a half-chosen date is never saved as a date.
+ */
+function DateParts({
+  inputId,
+  value,
+  onChange,
+  maxDate,
+  lang,
+}: {
+  inputId: string
+  value: string
+  onChange: (value: string) => void
+  maxDate?: string
+  lang?: string
+}) {
+  const [y0, m0, d0] = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value.split('-') : ['', '', '']
+  const [parts, setParts] = useState({ y: y0, m: m0, d: d0 })
+  // A value that changes from outside (a saved answer loading) wins.
+  useEffect(() => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y, m, d] = value.split('-')
+      setParts({ y, m, d })
+    }
+  }, [value])
+
+  const locale = lang || 'en'
+  const field = (name: 'month' | 'day' | 'year', fallback: string) => {
+    try {
+      const shown = new Intl.DisplayNames([locale], { type: 'dateTimeField' }).of(name)
+      return shown ? shown.charAt(0).toUpperCase() + shown.slice(1) : fallback
+    } catch {
+      return fallback
+    }
+  }
+  const monthName = (m: number) => {
+    const name = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, m - 1, 1)))
+    return name.charAt(0).toUpperCase() + name.slice(1)
+  }
+
+  const lastYear = maxDate ? Number(maxDate.slice(0, 4)) : new Date().getFullYear() + 5
+  const years = Array.from({ length: lastYear - 1920 + 1 }, (_, i) => String(lastYear - i))
+  const daysIn = parts.y && parts.m ? new Date(Date.UTC(Number(parts.y), Number(parts.m), 0)).getUTCDate() : 31
+
+  const set = (next: { y: string; m: string; d: string }) => {
+    // The 31st of a month that has 30 is not a date: the day is cleared.
+    if (next.d && next.y && next.m && Number(next.d) > new Date(Date.UTC(Number(next.y), Number(next.m), 0)).getUTCDate()) {
+      next = { ...next, d: '' }
+    }
+    setParts(next)
+    const full = next.y && next.m && next.d ? `${next.y}-${next.m}-${next.d}` : ''
+    if (full && maxDate && full > maxDate) return onChange('')
+    onChange(full)
+  }
+
+  const cls = 'input-field min-w-0'
+  return (
+    <div className="flex gap-2" id={inputId}>
+      <select aria-label={field('month', 'Month')} value={parts.m} onChange={e => set({ ...parts, m: e.target.value })} className={`${cls} flex-[3]`}>
+        <option value="">{field('month', 'Month')}</option>
+        {Array.from({ length: 12 }, (_, i) => (
+          <option key={i} value={String(i + 1).padStart(2, '0')}>{monthName(i + 1)}</option>
+        ))}
+      </select>
+      <select aria-label={field('day', 'Day')} value={parts.d} onChange={e => set({ ...parts, d: e.target.value })} className={`${cls} flex-[2]`}>
+        <option value="">{field('day', 'Day')}</option>
+        {Array.from({ length: daysIn }, (_, i) => (
+          <option key={i} value={String(i + 1).padStart(2, '0')}>{i + 1}</option>
+        ))}
+      </select>
+      <select aria-label={field('year', 'Year')} value={parts.y} onChange={e => set({ ...parts, y: e.target.value })} className={`${cls} flex-[2]`}>
+        <option value="">{field('year', 'Year')}</option>
+        {years.map(y => <option key={y} value={y}>{y}</option>)}
+      </select>
+    </div>
+  )
 }

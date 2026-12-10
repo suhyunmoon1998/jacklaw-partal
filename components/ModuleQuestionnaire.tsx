@@ -627,7 +627,8 @@ export default function ModuleQuestionnaire({
                       bestLabel={t('nr_best')}
                       lowLabel={t('nr_low')}
                       highLabel={t('nr_high')}
-                      maxDate={new Date().toISOString().split('T')[0]}
+                      maxDate={new Date().toLocaleDateString('en-CA')}
+                      lang={lang}
                     />
                   </div>
                 </div>
