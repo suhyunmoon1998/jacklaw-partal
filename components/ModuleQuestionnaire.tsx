@@ -96,7 +96,24 @@ export default function ModuleQuestionnaire({
   const [validationError, setValidationError] = useState('')
   const [saving, setSaving] = useState(false)
   const [autoSaved, setAutoSaved] = useState(false)
+  /**
+   * Why the last save did not land, if it did not. Validation runs on the
+   * phone, so a client whose saves were being refused could still tap through
+   * the sections — and on reopening found themselves back at the first answer
+   * the server never received, with nothing on screen saying why. 'signin' is
+   * the expired session; anything else is 'error'.
+   */
+  const [saveFailed, setSaveFailed] = useState<'signin' | 'error' | null>(null)
   const [mapOpen, setMapOpen] = useState(false)
+  /**
+   * The fixed bottom bar, measured. Its height is not a constant: the "up next"
+   * line comes and goes, a long label wraps, and an iPhone adds its home
+   * indicator inset below it. A fixed padding guess left the last question of a
+   * section under the bar, where a client tapping "No" hit "Guardar y Salir"
+   * instead.
+   */
+  const [navEl, setNavEl] = useState<HTMLDivElement | null>(null)
+  const [navHeight, setNavHeight] = useState(176)
   /**
    * Where this step stands for this client. Null while we are still finding
    * out — the questionnaire is not drawn on a guess either way, and neither is
@@ -212,21 +229,28 @@ export default function ModuleQuestionnaire({
     setValidationError('')
   }, [])
 
-  const persistState = useCallback((newState: QuestionnaireState) => {
-    if (!session) return
-    fetch('/api/questionnaire', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        clientId: session.clientId,
-        module: moduleId,
-        answers: newState.answers,
-        completedSections: newState.completedSections,
-        submitted: newState.submitted,
-      }),
-    }).catch(() => {
+  /** Saves the state and says whether the server took it. */
+  const persistState = useCallback(async (newState: QuestionnaireState): Promise<boolean> => {
+    if (!session) return false
+    try {
+      const res = await fetch('/api/questionnaire', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: session.clientId,
+          module: moduleId,
+          answers: newState.answers,
+          completedSections: newState.completedSections,
+          submitted: newState.submitted,
+        }),
+      })
+      setSaveFailed(res.ok ? null : res.status === 401 ? 'signin' : 'error')
+      return res.ok
+    } catch {
       console.error('Failed to save questionnaire state')
-    })
+      setSaveFailed('error')
+      return false
+    }
   }, [session, moduleId])
 
   // Auto-save answers 1 second after any change
@@ -236,18 +260,8 @@ export default function ModuleQuestionnaire({
     // record back would stamp last_saved for a questionnaire they never opened.
     if (!step || (step.state !== 'open' && step.state !== 'done')) return
     const timer = setTimeout(() => {
-      fetch('/api/questionnaire', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          clientId: session.clientId,
-          module: moduleId,
-          answers: qState.answers,
-          completedSections: qState.completedSections,
-          submitted: qState.submitted,
-        }),
-      }).then(res => {
-        if (!res.ok) return
+      persistState(qState).then(ok => {
+        if (!ok) return
         setAutoSaved(true)
         setTimeout(() => setAutoSaved(false), 2000)
       })
@@ -261,6 +275,28 @@ export default function ModuleQuestionnaire({
     const timer = setTimeout(() => setToast(null), toast.celebrate ? 2800 : 1900)
     return () => clearTimeout(timer)
   }, [toast])
+
+  // Keep content scrollable clear of the bottom bar, and keep anything the
+  // browser scrolls into view (a focused field, a validation jump) above it.
+  useEffect(() => {
+    if (!navEl) return
+    const root = document.documentElement
+    const prev = root.style.scrollPaddingBottom
+    const measure = () => {
+      const h = Math.ceil(navEl.getBoundingClientRect().height)
+      setNavHeight(h)
+      root.style.scrollPaddingBottom = `${h + 16}px`
+    }
+    measure()
+    // Every phone browser the portal supports has ResizeObserver; the guard is
+    // for older ones, which keep the first measurement.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(navEl)
+    return () => {
+      observer?.disconnect()
+      root.style.scrollPaddingBottom = prev
+    }
+  }, [navEl])
 
   // Lock background scroll while the section map sheet is open
   useEffect(() => {
@@ -356,7 +392,14 @@ export default function ModuleQuestionnaire({
       lastSaved: new Date().toISOString(),
     }
     setQState(finalState)
-    persistState(finalState)
+    // A submission the server refused is not a submission. Moving on to the
+    // thank-you page would tell the client they were done when nothing reached
+    // the office.
+    if (!(await persistState(finalState))) {
+      setSaving(false)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
 
     // Store admin notification locally
     addSubmissionNotification({
@@ -521,6 +564,26 @@ export default function ModuleQuestionnaire({
             />
           </div>
 
+          {saveFailed && (
+            <div role="alert" className="mt-3 bg-red-50 border border-red-200 rounded-xl p-3 animate-pop">
+              <p className="text-red-700 text-sm leading-snug">
+                {t(saveFailed === 'signin' ? 'q_save_signin' : 'q_save_failed')}
+              </p>
+              {saveFailed === 'signin' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const back = moduleId === 'module2' ? '/questionnaire/module2' : '/questionnaire'
+                    router.push(`/client?next=${encodeURIComponent(back)}`)
+                  }}
+                  className="btn-primary mt-2.5 w-full"
+                >
+                  {t('q_sign_in_again')}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Chapter-grouped section rail — tap to open the section map */}
           <button
             type="button"
@@ -561,7 +624,10 @@ export default function ModuleQuestionnaire({
         </div>
       </div>
 
-      <main className="relative z-10 flex-1 px-4 pt-5 pb-44 max-w-2xl mx-auto w-full">
+      <main
+        className="relative z-10 flex-1 px-4 pt-5 max-w-2xl mx-auto w-full"
+        style={{ paddingBottom: navHeight + 24 }}
+      >
         {/* Section card — key forces re-animation on section change */}
         <div key={currentSection} className="card p-5 sm:p-6 mb-4 animate-section-in">
           <div className="flex items-center gap-3 sm:gap-3.5 mb-5 pb-4 border-b border-line">
@@ -793,7 +859,7 @@ export default function ModuleQuestionnaire({
       )}
 
       {/* Fixed bottom navigation */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur border-t border-line px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)_+_0.5rem)] z-20">
+      <div ref={setNavEl} className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur border-t border-line px-4 pt-2.5 pb-[calc(env(safe-area-inset-bottom,0px)_+_0.5rem)] z-20">
         <div className="max-w-2xl mx-auto space-y-2">
           {!isLastSection && SECTIONS[currentSection + 1] && (
             <p className="text-[11px] text-gray-400 text-center truncate">
