@@ -170,6 +170,38 @@ export async function listMessagesWith(to: string, pageSize = 50): Promise<ListR
   }
 }
 
+/**
+ * The firm's newest texts with anybody, both ways, for the office's Inbox.
+ *
+ * The same two listings as listMessagesWith, filtered on the firm's side only.
+ * A conversation older than the newest `pageSize` each way drops out of the
+ * Inbox; it is still in Twilio and still opens from the client's row.
+ */
+export async function listRecentMessages(pageSize = 300): Promise<ListResult> {
+  if (!isConfigured()) return { ok: false, error: 'Twilio is not configured', unconfigured: true }
+  const sid = process.env.TWILIO_ACCOUNT_SID as string
+  const firm = process.env.TWILIO_FROM_NUMBER as string
+  const auth = Buffer.from(`${sid}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64')
+
+  const page = async (filter: Record<string, string>): Promise<TwilioMessage[]> => {
+    const query = new URLSearchParams({ ...filter, PageSize: String(pageSize) })
+    const res = await fetch(`${API}/Accounts/${sid}/Messages.json?${query}`, {
+      headers: { Authorization: `Basic ${auth}` },
+      cache: 'no-store',
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(body?.message ? String(body.message) : `Twilio ${res.status}`)
+    return Array.isArray(body.messages) ? body.messages : []
+  }
+
+  try {
+    const [sent, received] = await Promise.all([page({ From: firm }), page({ To: firm })])
+    return { ok: true, messages: [...sent, ...received] }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Twilio request failed' }
+  }
+}
+
 /** XML text nodes cannot carry these raw, and a client's name may contain them. */
 export function xmlEscape(s: string): string {
   return String(s)

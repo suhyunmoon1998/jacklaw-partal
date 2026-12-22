@@ -159,7 +159,8 @@ export async function tellOfficeOfReply(input: {
     `<p style="${PARAGRAPH}">The portal has not answered this text. Somebody at the office needs to.</p>`,
     input.clientId
       ? `<a href="${escapeHtml(`${input.origin.replace(/\/$/, '')}/admin?texts=${encodeURIComponent(input.clientId)}`)}" style="display:inline-block;background:#E07820;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:10px 22px;border-radius:99px;">Answer in the portal</a>`
-      : `<a href="${escapeHtml(`${input.origin.replace(/\/$/, '')}/admin`)}" style="display:inline-block;background:#E07820;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:10px 22px;border-radius:99px;">Open the admin panel</a>`,
+      // No row to open: the Inbox lists the number anyway and answers it.
+      : `<a href="${escapeHtml(`${input.origin.replace(/\/$/, '')}/admin?tab=inbox`)}" style="display:inline-block;background:#E07820;color:#fff;font-size:14px;font-weight:700;text-decoration:none;padding:10px 22px;border-radius:99px;">Answer in the Inbox</a>`,
   ]
 
   const sent = await emailOffice({

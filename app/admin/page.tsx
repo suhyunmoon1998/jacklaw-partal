@@ -63,6 +63,7 @@ import CaseFoldersPanel from '@/components/admin/CaseFoldersPanel'
 import QuestionSetsPanel from '@/components/admin/QuestionSetsPanel'
 import FeeWaiverPanel from '@/components/admin/FeeWaiverPanel'
 import ConsultationsPanel from '@/components/admin/ConsultationsPanel'
+import InboxPanel from '@/components/admin/InboxPanel'
 import ClientAssignments from '@/components/admin/ClientAssignments'
 import { ModuleId } from '@/lib/modules'
 import { ModuleProgress, ModuleSend } from '@/lib/moduleSteps'
@@ -1145,7 +1146,7 @@ export default function AdminPage() {
    * a case and working inside it is the way in — the people not yet filed are
    * under Unassigned.
    */
-  const [activeTab, setActiveTab] = useState<'cases' | 'intake' | 'question-sets' | 'fee-waiver' | 'consultations'>('cases')
+  const [activeTab, setActiveTab] = useState<'cases' | 'inbox' | 'intake' | 'question-sets' | 'fee-waiver' | 'consultations'>('cases')
   const [intakeSubmissions, setIntakeSubmissions] = useState<IntakeSubmission[]>([])
   const [viewingGFROGDraft, setViewingGFROGDraft] = useState<GeneratedGFROGDraft | null>(null)
   const [selectedSubmission, setSelectedSubmission] = useState<IntakeSubmission | null>(null)
@@ -1236,7 +1237,9 @@ export default function AdminPage() {
       if (!ok) clearAdminSession()
       setAuthenticated(ok)
       // The booking emails link to ?tab=consultations.
-      if (new URLSearchParams(window.location.search).get('tab') === 'consultations') setActiveTab('consultations')
+      const tabParam = new URLSearchParams(window.location.search).get('tab')
+      if (tabParam === 'consultations') setActiveTab('consultations')
+      if (tabParam === 'inbox') setActiveTab('inbox')
       // The email about a client's text links to ?texts=<client id>.
       const textsFor = new URLSearchParams(window.location.search).get('texts')
       if (ok && textsFor) setTextingClient({ id: textsFor, name: '' })
@@ -1630,6 +1633,16 @@ export default function AdminPage() {
               Cases
             </button>
             <button
+              onClick={() => setActiveTab('inbox')}
+              className={`pb-3 font-semibold transition-colors ${
+                activeTab === 'inbox'
+                  ? 'border-b-2 border-gold text-black'
+                  : 'text-gray-500 hover:text-black'
+              }`}
+            >
+              Inbox
+            </button>
+            <button
               onClick={() => setActiveTab('intake')}
               className={`pb-3 font-semibold transition-colors ${
                 activeTab === 'intake'
@@ -1676,6 +1689,7 @@ export default function AdminPage() {
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-black">
             {activeTab === 'cases' ? 'Cases'
+              : activeTab === 'inbox' ? 'Inbox'
               : activeTab === 'intake' ? 'Intake Submissions'
               : activeTab === 'fee-waiver' ? 'Fee Waiver'
               : activeTab === 'consultations' ? 'Consultations'
@@ -1684,6 +1698,8 @@ export default function AdminPage() {
           <p className="text-gray-500 text-sm mt-1">
             {activeTab === 'cases'
               ? `${allClients.length} clients across your cases — open a case to work in it`
+              : activeTab === 'inbox'
+              ? 'Every text on the firm\'s number, clients and people not on file yet'
               : activeTab === 'intake'
               ? `${intakeSubmissions.length} total submissions · ${intakeSubmissions.filter(s => !s.reviewed).length} unreviewed`
               : activeTab === 'fee-waiver'
@@ -1735,6 +1751,8 @@ export default function AdminPage() {
         {activeTab === 'fee-waiver' && <FeeWaiverPanel />}
 
         {activeTab === 'consultations' && <ConsultationsPanel />}
+
+        {activeTab === 'inbox' && <InboxPanel />}
 
         {/* Intake Submissions View */}
         {activeTab === 'intake' && (
