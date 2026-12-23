@@ -1,7 +1,8 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { DURATION_MINUTES, OFFICE_TIME_ZONE } from '@/lib/consultations/config'
 import { hostAvailability } from '@/lib/consultations/availability'
 import { openSlots } from '@/lib/consultations/slots'
+import { keepInside, parseOnly } from '@/lib/consultations/onlyWindows'
 
 /**
  * GET /api/consultations/slots
@@ -12,14 +13,19 @@ import { openSlots } from '@/lib/consultations/slots'
  *
  * `open: false` when online booking cannot work at all (no calendar access, or
  * no hosts), so the page can say "call us" instead of showing an empty week.
+ *
+ * `?only=` narrows it to the windows the office offered one person
+ * (lib/consultations/onlyWindows.ts). It can only take times away.
  */
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const now = new Date()
     const { hosts } = await hostAvailability(now)
-    const days = openSlots(hosts, now)
+    const only = parseOnly(req.nextUrl.searchParams.get('only'))
+    const all = openSlots(hosts, now)
+    const days = only ? keepInside(all, only) : all
     return NextResponse.json(
       { open: hosts.length > 0, timeZone: OFFICE_TIME_ZONE, durationMinutes: DURATION_MINUTES, days },
       { headers: { 'Cache-Control': 'no-store' } }

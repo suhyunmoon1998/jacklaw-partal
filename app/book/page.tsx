@@ -88,7 +88,10 @@ export default function BookPage() {
   const load = useCallback(async () => {
     setPhase('loading')
     try {
-      const res = await fetch('/api/consultations/slots', { cache: 'no-store' })
+      // A link the office sent one person may carry ?only= — the times it
+      // offered them (lib/consultations/onlyWindows.ts).
+      const only = new URLSearchParams(window.location.search).get('only')
+      const res = await fetch(`/api/consultations/slots${only ? `?only=${encodeURIComponent(only)}` : ''}`, { cache: 'no-store' })
       if (!res.ok) throw new Error(String(res.status))
       const data: Slots = await res.json()
       setSlots(data)
