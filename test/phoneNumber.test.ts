@@ -30,6 +30,8 @@ describe('a client number', () => {
     // (app/api/clients/signup, 2026-10-30).
     const page = read('app/client/page.tsx')
     expect(page).not.toMatch(/clients\/code|verify_btn|t\('code_sent'\)/)
-    expect(page).toContain('if (found.length === 1) { await signIn(found[0]); return }')
+    // One case still goes straight in from a link back to one page; from the
+    // plain sign-in it is offered beside starting a new case (test/newCase.test.tsx).
+    expect(page).toContain("if (found.length === 1 && nextPath() !== '/dashboard') { await signIn(found[0]); return }")
   })
 })

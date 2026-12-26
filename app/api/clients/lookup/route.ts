@@ -38,10 +38,10 @@ export async function POST(req: NextRequest) {
   const rows = data ?? []
 
   // The case folder is what the client recognises — it is the employer they are
-  // suing — so the picker is labelled with it rather than with a row id. Read
-  // only when there is a choice to make.
+  // suing — so the picker is labelled with it rather than with a row id. The
+  // picker shows even one case now, beside starting a new one.
   let folders: Record<string, string> = {}
-  if (rows.length > 1) {
+  if (rows.length > 0) {
     const ids = rows.map(r => r.case_folder_id).filter(Boolean) as string[]
     if (ids.length) {
       const { data: f } = await getSupabase().from('case_folders').select('id, name').in('id', ids)

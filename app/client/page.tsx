@@ -76,6 +76,13 @@ export default function LoginPage() {
   const [signup, setSignup] = useState<null | 'name' | 'code'>(null)
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
+  /**
+   * A client already on file starting a case against another company. The same
+   * texted-code steps as a new client, but they name the company instead of
+   * themselves: the office already has their name.
+   */
+  const [newCase, setNewCase] = useState(false)
+  const [employer, setEmployer] = useState('')
   const router = useRouter()
   const { t, lang, adopt } = useLanguage()
 
@@ -96,6 +103,8 @@ export default function LoginPage() {
   const startOver = () => {
     setChoices([])
     setSignup(null)
+    setNewCase(false)
+    setEmployer('')
     setCode('')
     setError('')
     setPhone('')
@@ -110,6 +119,7 @@ export default function LoginPage() {
       case 'opted-out': return t('signup_opted_out')
       case 'bad-name': return t('signup_bad_name')
       case 'bad-number': return t('signup_bad_number')
+      case 'bad-employer': return t('newcase_bad_employer')
       default: return t('signup_failed')
     }
   }
@@ -171,11 +181,13 @@ export default function LoginPage() {
     const { clients } = await res.json()
     const found: FoundCase[] = clients ?? []
 
-    // One case is the ordinary path and nothing about it changes. Two means the
-    // office has this person on two matters, and only they can say which one
-    // they came here for.
-    if (found.length === 1) { await signIn(found[0]); return }
-    else if (found.length > 1) setChoices(found)
+    // A link back to one page (a question set, or signing in again after a
+    // refused save) is about the case they were already in: one case goes
+    // straight there. Otherwise even one case is offered beside starting a new
+    // one, because a client suing a second company would else land in the old
+    // case's answers with no way out.
+    if (found.length === 1 && nextPath() !== '/dashboard') { await signIn(found[0]); return }
+    else if (found.length > 0) setChoices(found)
     // Nobody on this number: a new client, who can start here themselves — once
     // the number is a whole one a code can be texted to.
     else if (normalized.length < 10) setError(t('signup_bad_number'))
@@ -187,13 +199,16 @@ export default function LoginPage() {
   /** Texts the code. A number the office added in the meantime signs in instead. */
   const sendCode = async (e?: React.FormEvent) => {
     e?.preventDefault()
-    if (!name.trim()) { setError(t('signup_bad_name')); return }
+    if (newCase ? employer.trim().length < 2 : !name.trim()) {
+      setError(t(newCase ? 'newcase_bad_employer' : 'signup_bad_name'))
+      return
+    }
     setError('')
     setLoading(true)
     const res = await fetch('/api/clients/signup/code', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: normalizePhone(phone), lang }),
+      body: JSON.stringify({ phone: normalizePhone(phone), lang, ...(newCase ? { newCase: true } : {}) }),
     }).catch(() => null)
     const body = res ? await res.json().catch(() => ({})) : {}
     setLoading(false)
@@ -210,7 +225,12 @@ export default function LoginPage() {
     const res = await fetch('/api/clients/signup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: normalizePhone(phone), code, name, lang }),
+      body: JSON.stringify({
+        phone: normalizePhone(phone),
+        code,
+        lang,
+        ...(newCase ? { newCase: true, employer } : { name }),
+      }),
     }).catch(() => null)
     const body = res ? await res.json().catch(() => ({})) : {}
     if (!res?.ok || !body.client) {
@@ -266,15 +286,15 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           <div className="card animate-slide-up stagger-1">
             <h1 className="text-[22px] font-semibold tracking-tight text-gray-950 mb-1">
-              {signup ? t('signup_title') : t('welcome')}
+              {signup ? t(newCase ? 'newcase_title' : 'signup_title') : t('welcome')}
             </h1>
             <p className="text-gray-500 text-[15px] leading-relaxed mb-7">
-              {signup ? t('signup_sub') : t('welcome_sub')}
+              {signup ? t(newCase ? 'newcase_sub' : 'signup_sub') : t('welcome_sub')}
             </p>
 
             {choices.length > 0 ? (
               <div className="space-y-3">
-                <p className="text-sm text-gray-600">{t('choose_case')}</p>
+                <p className="text-sm text-gray-600">{t(choices.length > 1 ? 'choose_case' : 'choose_case_one')}</p>
                 {choices.map((c, i) => (
                   <button
                     key={c.id}
@@ -305,6 +325,28 @@ export default function LoginPage() {
                   </button>
                 ))}
                 <button
+                  onClick={() => {
+                    setChoices([])
+                    setNewCase(true)
+                    setError('')
+                    setSignup('name')
+                  }}
+                  className="w-full flex items-center gap-3 text-left bg-white border border-dashed border-gray-400 rounded-xl p-4 hover:border-gray-500 hover:bg-gray-50 transition-colors"
+                >
+                  <span className="w-9 h-9 rounded-lg bg-canvas border border-line flex items-center justify-center shrink-0">
+                    <svg className="w-[18px] h-[18px] text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 5v14M5 12h14" />
+                    </svg>
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-semibold text-gray-950">{t('newcase_option')}</span>
+                    <span className="block text-xs text-gray-500 mt-0.5">{t('newcase_option_sub')}</span>
+                  </span>
+                  <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+                <button
                   onClick={startOver}
                   className="text-sm font-medium text-gray-500 hover:text-gray-900 transition-colors pt-1"
                 >
@@ -317,7 +359,21 @@ export default function LoginPage() {
                   {t('phone_label')}: <span className="font-semibold text-gray-950">{phone}</span>
                 </p>
 
-                {signup === 'name' ? (
+                {signup === 'name' && newCase ? (
+                  <div>
+                    <label htmlFor="employer" className="label">{t('newcase_employer_label')}</label>
+                    <input
+                      id="employer"
+                      value={employer}
+                      onChange={e => { setEmployer(e.target.value); setError('') }}
+                      className="input-field text-lg"
+                      autoFocus
+                      autoComplete="organization"
+                      maxLength={100}
+                      disabled={loading}
+                    />
+                  </div>
+                ) : signup === 'name' ? (
                   <div>
                     <label htmlFor="name" className="label">{t('signup_name_label')}</label>
                     <input
@@ -355,7 +411,7 @@ export default function LoginPage() {
 
                 <button
                   type="submit"
-                  disabled={loading || (signup === 'name' ? name.trim().length < 2 : code.length !== 6)}
+                  disabled={loading || (signup === 'name' ? (newCase ? employer : name).trim().length < 2 : code.length !== 6)}
                   className="btn-primary"
                 >
                   {loading ? (

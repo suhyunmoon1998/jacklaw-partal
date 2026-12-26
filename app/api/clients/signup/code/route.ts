@@ -24,12 +24,17 @@ import { forgetOldRequests, recentRequests, recordRequest } from '@/lib/signUpCo
  * back to the ordinary sign-in, which the sign-in page has already told them:
  * it looked the number up first.
  *
+ * With `newCase: true` the number is meant to be on file: a client who already
+ * has a case is starting one against another company, and the code proves the
+ * number is theirs before a second case is opened on it.
+ *
  * Every answer carries a `reason` the page shows in the client's language.
  */
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
   const phone = String(body?.phone ?? '')
   const lang = toLang(body?.lang)
+  const newCase = body?.newCase === true
   const fail = (status: number, reason: string) => NextResponse.json({ reason }, { status })
 
   if (!usableForSignUp(phone)) return fail(400, 'bad-number')
@@ -38,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   const onFile = await numberOnFile(phone)
   if (onFile === null) return fail(503, 'unavailable')
-  if (onFile) return fail(409, 'on-file')
+  if (onFile && !newCase) return fail(409, 'on-file')
 
   if (!isConfigured()) return fail(503, 'texting-off')
   const stopped = await numberOptedOut(phone)
